@@ -40,6 +40,7 @@ three tasks (with suggestions from the current mission), task rows show effort a
 (Minutes, Hours, Days, Weeks, Months) and cost in words with the £ estimate, and tasks can
 have a **by when** date (shown as Due today, By Fri, Overdue · 12 Oct, with overdue tasks
 counted in the banner).
+**Mine only** hides tasks you don't own; tasks you add while it is on are yours.
 **Import** takes text pasted from a doc or note (one task per line; bullets, checkboxes and
 headings are stripped, and amounts like "£250" become the cost estimate), rows copied from
 Google Sheets or Excel, or a .csv/.tsv/.txt/.md file. Columns named Task, Notes, Cost, Owner,

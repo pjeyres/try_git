@@ -383,6 +383,7 @@ dialog::backdrop { background: var(--scrim); }
           <input type="range" id="cost-weight" min="0" max="100" step="10">
           <output id="cost-weight-out"></output>
         </label>
+        <label class="control check" id="mine-only-label" title="Only tasks you own, alone or together"><input type="checkbox" id="mine-only"> Mine only</label>
         <label class="control check"><input type="checkbox" id="show-done"> Show done</label>
       </div>
 
@@ -592,6 +593,7 @@ dialog::backdrop { background: var(--scrim); }
     xAxis: prefs.get('xAxis', 'effort'),
     costWeight: prefs.get('costWeight', 0.5),
     showDone: prefs.get('showDone', false),
+    mineOnly: prefs.get('mineOnly', false),
     openItemId: null,
   };
 
@@ -739,9 +741,12 @@ dialog::backdrop { background: var(--scrim); }
     for (const id of ['loading', 'nodb', 'whoami', 'app']) $('#' + id).hidden = id !== name;
   }
   const currentList = () => state.lists.find((l) => l.id === ui.listId) || state.lists[0] || null;
+  // The Mine only filter: tasks you own, alone or with someone else.
+  const mineOnly = () => ui.mineOnly && state.members.some((m) => m.id === ui.me);
+  const passesMine = (item) => !mineOnly() || ownerIds(item).includes(ui.me);
   function visibleItems() {
     const list = currentList();
-    return list ? state.items.filter((i) => i.listId === list.id && (ui.showDone || !i.done)) : [];
+    return list ? state.items.filter((i) => i.listId === list.id && (ui.showDone || !i.done) && passesMine(i)) : [];
   }
 
   // In-page replacement for prompt()/confirm(), which artifacts don't show.
@@ -823,7 +828,7 @@ dialog::backdrop { background: var(--scrim); }
   function renderTabs() {
     const tabs = state.lists.map((list) => {
       const active = list.id === ui.listId;
-      const open = state.items.filter((i) => i.listId === list.id && !i.done).length;
+      const open = state.items.filter((i) => i.listId === list.id && !i.done && passesMine(i)).length;
       return h('div', { class: 'tab' + (active ? ' active' : '') },
         h('button', { type: 'button', class: 'tab-name', onclick: () => selectList(list.id) }, list.name, h('span', { class: 'count' }, String(open))),
         active && !store.readOnly && h('button', { type: 'button', class: 'tab-menu', 'aria-label': 'Rename or delete mission', title: 'Rename or delete mission', onclick: () => listMenu(list) }, '⋯'));
@@ -854,7 +859,7 @@ dialog::backdrop { background: var(--scrim); }
     const room = NEXT_UP_MAX - pinned.length;
     const list = currentList();
     const ideas = room && list && !store.readOnly
-      ? rankItems(state.items.filter((i) => i.listId === list.id && !i.done && !i.nextUpAt), 'combined', ui.costWeight).filter((r) => r.priority != null).slice(0, room)
+      ? rankItems(state.items.filter((i) => i.listId === list.id && !i.done && !i.nextUpAt && passesMine(i)), 'combined', ui.costWeight).filter((r) => r.priority != null).slice(0, room)
       : [];
     $('#nextup-suggest').replaceChildren(...(ideas.length
       ? [h('span', {}, `Suggested from ${list.name}:`), ...ideas.map(({ item }) => h('button', { type: 'button', title: 'Add to Next up', onclick: () => toggleNextUp(item) }, '+ ' + item.title))]
@@ -875,6 +880,8 @@ dialog::backdrop { background: var(--scrim); }
     $('#cost-weight').value = Math.round(ui.costWeight * 100);
     $('#cost-weight-out').textContent = Math.round(ui.costWeight * 100) + '%';
     $('#show-done').checked = ui.showDone;
+    $('#mine-only').checked = ui.mineOnly;
+    $('#mine-only-label').hidden = !state.members.some((m) => m.id === ui.me);
   }
 
   function renderBanner() {
@@ -986,7 +993,7 @@ dialog::backdrop { background: var(--scrim); }
     }
     if (!dots.length) {
       root.append(svg('text', { x: m.left + pw / 2, y: m.top + ph / 2 + 4, 'text-anchor': 'middle', class: 'quad-hint' },
-        visibleItems().length ? 'Score a task to place it on the matrix' : 'Add a task above to get started'));
+        visibleItems().length ? 'Score a task to place it on the matrix' : mineOnly() ? 'You don’t own any open tasks here' : 'Add a task above to get started'));
     }
     box.replaceChildren(root);
 
@@ -1003,7 +1010,7 @@ dialog::backdrop { background: var(--scrim); }
   function renderRanked() {
     const ranked = rankItems(visibleItems(), ui.scoreView, ui.costWeight);
     const ol = $('#ranked');
-    if (!ranked.length) { ol.replaceChildren(h('li', { class: 'empty muted' }, 'Nothing here yet. Add a task above.')); return; }
+    if (!ranked.length) { ol.replaceChildren(h('li', { class: 'empty muted' }, mineOnly() ? 'You don’t own any tasks here. Turn off Mine only to see the rest.' : 'Nothing here yet. Add a task above.')); return; }
     const ids = state.members.map((mm) => mm.id);
     ol.replaceChildren(...ranked.map(({ item, scores, priority: p }) => {
       const q = quadrant(scores, ui.xAxis, ui.costWeight);
@@ -1601,7 +1608,8 @@ dialog::backdrop { background: var(--scrim); }
     const used = new Set(rows.slice(0, saved).map((r) => (r.mission ? missionIds.get(r.mission.toLowerCase()) : fallbackId)));
     const where = used.size === 1 ? `into ${missionName([...used][0])}` : `into ${used.size} missions`;
     toast((saved === rows.length ? `Imported ${saved} task${saved > 1 ? 's' : ''} ${where}.` : `Imported ${saved} of ${rows.length} tasks. The rest weren’t saved.`)
-      + (nextSkipped ? ` Next up was full, so ${nextSkipped} weren’t added to it.` : ''));
+      + (nextSkipped ? ` Next up was full, so ${nextSkipped} weren’t added to it.` : '')
+      + (mineOnly() ? ' Mine only is on, so tasks you don’t own are hidden.' : ''));
   }
 
   // ---- Reminders sync (Mac app only) -------------------------------------------------------
@@ -2088,7 +2096,7 @@ function main(job) {
       if (!title || !list) return;
       const ref = store.db.collection('items').doc();
       const t = now();
-      const body = { listId: list.id, title, notes: '', costAmount: null, dueDate: null, done: false, doneAt: null, createdBy: ui.me, owners: [], nextUpAt: null, createdAt: t, updatedAt: t, scores: {} };
+      const body = { listId: list.id, title, notes: '', costAmount: null, dueDate: null, done: false, doneAt: null, createdBy: ui.me, owners: mineOnly() ? [ui.me] : [], nextUpAt: null, createdAt: t, updatedAt: t, scores: {} };
       if (await write('items/' + ref.id, () => ref.set(body))) {
         $('#add-item-title').value = '';
         if (!state.items.some((i) => i.id === ref.id)) state.items = [...state.items, { ...body, id: ref.id }];
@@ -2105,6 +2113,7 @@ function main(job) {
     onPref('#score-view', 'scoreView', (t) => t.value);
     onPref('#x-axis', 'xAxis', (t) => t.value);
     onPref('#cost-weight', 'costWeight', (t) => Number(t.value) / 100);
+    onPref('#mine-only', 'mineOnly', (t) => t.checked);
     onPref('#show-done', 'showDone', (t) => t.checked);
 
     const fields = { title: '#item-title', notes: '#item-notes', costAmount: '#item-cost', dueDate: '#item-due', listId: '#item-list' };

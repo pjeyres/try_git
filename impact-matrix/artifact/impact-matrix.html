@@ -1,4 +1,12 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Impact Matrix</title>
+<meta name="claude:search" content="A shared to-do app for two or more people. Tasks live in missions, each person scores them 1 to 5 for impact, effort and cost, and an impact/effort matrix or ranked list shows what to do first. Has owners, by-when dates, a three-item Next up list and CSV import. Installs as a Mac app that syncs tasks with Apple Reminders. Calm Japandi look. Also called a prioritisation matrix or Eisenhower-style task board.">
+<style>:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;600&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
@@ -258,6 +266,15 @@ dialog::backdrop { background: var(--scrim); }
 .ask-actions { display: flex; flex-wrap: wrap; flex-direction: row-reverse; gap: .5rem; }
 .ask-actions .danger { margin-right: auto; }
 
+#mac-btn[hidden] + #me-chip { margin-left: 0; }
+.sync-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+#sync-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+#sync-form .check { display: flex; align-items: baseline; gap: .5rem; font-size: .95rem; }
+#sync-form .check input { width: auto; flex: none; }
+.sync-note { font-size: .85rem; color: var(--muted); }
+.sync-status { font-size: .9rem; padding: .7rem .9rem; background: var(--sunken); border-radius: var(--radius); }
+.sync-status.bad { color: var(--danger); }
+
 .toast {
   position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
   background: var(--text); color: var(--bg); padding: .6rem 1.1rem; border-radius: var(--radius); z-index: 20;
@@ -279,6 +296,8 @@ dialog::backdrop { background: var(--scrim); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
+</head>
+<body>
 
 <section id="loading" class="screen">
   <div class="narrow" style="justify-items:center;text-align:center">
@@ -312,6 +331,7 @@ dialog::backdrop { background: var(--scrim); }
   <header class="topbar">
     <h1 class="brand">Impact Matrix</h1>
     <nav id="list-tabs" class="tabs" aria-label="Missions"></nav>
+    <button id="mac-btn" class="chip" type="button" hidden></button>
     <button id="me-chip" class="chip" type="button" title="Switch person"></button>
   </header>
 
@@ -400,7 +420,7 @@ dialog::backdrop { background: var(--scrim); }
         </span>
       </div>
       <label class="field">Estimated cost
-        <span class="money"><span>€</span><input id="item-cost" name="costAmount" type="number" min="0" step="any" inputmode="decimal" placeholder="optional"></span>
+        <span class="money"><span>£</span><input id="item-cost" name="costAmount" type="number" min="0" step="any" inputmode="decimal" placeholder="optional"></span>
       </label>
       <label class="field">Notes
         <textarea id="item-notes" name="notes" rows="3" maxlength="2000" placeholder="Details, links, who’s doing it…"></textarea>
@@ -423,8 +443,8 @@ dialog::backdrop { background: var(--scrim); }
       <h2 id="import-title" style="flex:1">Import tasks</h2>
       <button value="cancel" class="icon" aria-label="Close" formnovalidate>✕</button>
     </div>
-    <p class="muted">Paste from a doc or note (one task per line), or rows copied from Google Sheets or Excel. Bullets and checkboxes are removed, “€250” becomes the cost and “by 24 Oct” the by-when date, and spreadsheet columns are matched by name. The full CSV template also takes Mission, scores for each person, Next up and Done.</p>
-    <textarea id="import-text" rows="6" placeholder="Fix leaking tap €15&#10;• Repaint living room&#10;[ ] Clean gutters"></textarea>
+    <p class="muted">Paste from a doc or note (one task per line), or rows copied from Google Sheets or Excel. Bullets and checkboxes are removed, “£250” becomes the cost and “by 24 Oct” the by-when date, and spreadsheet columns are matched by name. The full CSV template also takes Mission, scores for each person, Next up and Done.</p>
+    <textarea id="import-text" rows="6" placeholder="Fix leaking tap £15&#10;• Repaint living room&#10;[ ] Clean gutters"></textarea>
     <label class="file-pick">Or choose a file (.csv, .tsv, .txt or .md)
       <input type="file" id="import-file" accept=".csv,.tsv,.txt,.md,text/plain,text/csv,text/tab-separated-values,text/markdown">
     </label>
@@ -437,6 +457,43 @@ dialog::backdrop { background: var(--scrim); }
     <div class="dialog-foot">
       <button value="cancel" formnovalidate>Cancel</button>
       <button type="button" id="import-go" class="primary" disabled>Import</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="sync-dialog" aria-labelledby="sync-title">
+  <form method="dialog" id="sync-form">
+    <div class="dialog-head">
+      <h2 id="sync-title" style="flex:1">Sync with Reminders</h2>
+      <button value="close" class="icon" aria-label="Close">✕</button>
+    </div>
+    <p id="sync-status" class="sync-status" role="status"></p>
+    <div id="sync-connect" class="sync-body" hidden>
+      <p class="muted">You’ll be asked twice. Claude asks for full access, which this app uses only to talk to Reminders and keep its sync settings on this Mac. Then macOS asks whether it may control Reminders.</p>
+      <button type="button" id="sync-connect-go" class="primary">Connect Reminders</button>
+    </div>
+    <div id="sync-settings" class="sync-body" hidden>
+      <label class="field">Reminders list
+        <select id="sync-list"></select>
+      </label>
+      <label class="field">Tasks to sync
+        <select id="sync-scope">
+          <option value="mine">Tasks I own</option>
+          <option value="nextup">Next up only</option>
+          <option value="all">Every open task</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="sync-import"> <span>Turn new reminders in this list into tasks</span></label>
+      <label class="field" id="sync-mission-field">New ones go into
+        <select id="sync-mission"></select>
+      </label>
+      <label class="check"><input type="checkbox" id="sync-auto"> <span>Keep in sync while this app is open</span></label>
+      <p class="sync-note">Title, notes, by-when date and done go both ways. If both sides changed, the matrix wins. A reminder this app made is removed when its task is deleted or stops matching “Tasks to sync”. Deleting a reminder never deletes the task.</p>
+      <button type="button" class="link" id="sync-restore" style="justify-self:start" hidden></button>
+      <div class="dialog-foot">
+        <button value="close">Close</button>
+        <button type="button" id="sync-go" class="primary">Sync now</button>
+      </div>
     </div>
   </form>
 </dialog>
@@ -611,7 +668,7 @@ dialog::backdrop { background: var(--scrim); }
     return el;
   }
   const fmt = (n) => (n == null ? '–' : Number.isInteger(n) ? String(n) : n.toFixed(1));
-  const money = (a) => (a == null ? '' : '€' + a.toLocaleString(undefined, Number.isInteger(a) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  const money = (a) => (a == null ? '' : '£' + a.toLocaleString(undefined, Number.isInteger(a) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const costColor = (c) => (c == null ? 'var(--unscored)' : `var(--cost-${Math.min(5, Math.max(1, Math.round(c)))})`);
   const NEXT_UP_MAX = 3;
   const labelFor = (dim, v) => (v == null ? null : LABELS[dim][Math.min(5, Math.max(1, Math.round(v))) - 1]);
@@ -649,7 +706,7 @@ dialog::backdrop { background: var(--scrim); }
   }
   const isOverdue = (item) => !item.done && validDue(item.dueDate) && daysUntil(item.dueDate) < 0;
 
-  // Effort as time and cost in words (plus the € estimate), using combined scores.
+  // Effort as time and cost in words (plus the £ estimate), using combined scores.
   function taskLabels(item, s) {
     const out = [];
     const due = dueLabel(item);
@@ -714,6 +771,7 @@ dialog::backdrop { background: var(--scrim); }
       if (mine) setMe(mine.id, false);
     }
     render();
+    mac.onData();
   }
 
   function render() {
@@ -1147,7 +1205,7 @@ dialog::backdrop { background: var(--scrim); }
   const HEADER_FIELDS = [
     ['title', /^(tasks?|title|to ?dos?|items?|name|what|actions?|description|jobs?|taak|taken|klus|klussen|aufgaben?|t[aâ]ches?)$/],
     ['notes', /^(notes?|details?|comments?|info|description|more|why|notities|opmerkingen?|notizen|bemerkungen?|remarques?)$/],
-    ['costAmount', /^(costs?|price|budget|amount|estimated? ?cost|cost estimate|€|eur|euros?|spend|kosten|prijs|bedrag|preis|betrag|co[uû]ts?|prix|montant)$/],
+    ['costAmount', /^(costs?|price|budget|amount|estimated? ?cost|cost estimate|£|gbp|pounds?|€|eur|euros?|spend|kosten|prijs|bedrag|preis|betrag|co[uû]ts?|prix|montant)$/],
     ['owners', /^(owners?|who|assigned ?to|assignee|person|responsible|wie|eigenaar|verantwoordelijke?|wer|zust[aä]ndig|besitzer|qui|responsable)$/],
     ['dueDate', /^(by when|due|due date|due by|deadline|date|when|by|datum|wanneer|uiterlijk|deadline datum|f[aä]llig|f[aä]llig am|bis|bis wann|termin|[ée]ch[ée]ance|date limite)$/],
     ['mission', /^(missions?|lists?|projects?|area|category|categorie|missie|projekt|projet)$/],
@@ -1186,11 +1244,11 @@ dialog::backdrop { background: var(--scrim); }
     if (m && monthNum(m[1])) return dayOrNull(m[3] ? +m[3] : year, monthNum(m[1]), +m[2]);
     return null;
   }
-  const MONEY = /(?:€\s?(\d[\d.,]*\d|\d)|(\d[\d.,]*\d|\d)\s?(?:€|eur(?:os?)?\b))/i;
+  const MONEY = /(?:£\s?(\d[\d.,]*\d|\d)|(\d[\d.,]*\d|\d)\s?(?:£|gbp\b|pounds?\b|quid\b))/i;
   const imp = { overrides: new Map(), rows: [], total: 0, loadedText: null, delim: null };
 
   function parseAmount(raw) {
-    let t = String(raw || '').replace(/[€\s]|eur(?:os?)?/gi, '');
+    let t = String(raw || '').replace(/[£€\s]|gbp|pounds?|quid|eur(?:os?)?/gi, '');
     if (!/^\d[\d.,]*$/.test(t)) return null;
     const c = t.lastIndexOf(','), d = t.lastIndexOf('.');
     if (c > -1 && d > -1) t = c > d ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
@@ -1200,10 +1258,10 @@ dialog::backdrop { background: var(--scrim); }
     return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
   }
 
-  // Strip bullets, numbering, checkboxes and markdown; pull out an inline € amount.
+  // Strip bullets, numbering, checkboxes and markdown; pull out an inline £ amount.
   function cleanLine(line) {
     let t = String(line || '').trim();
-    if (!t || /^#{1,6}\s/.test(t) || /^[^\w€]*$/.test(t)) return null;
+    if (!t || /^#{1,6}\s/.test(t) || /^[^\w£]*$/.test(t)) return null;
     let done = false;
     for (let i = 0; i < 3; i++) {
       const before = t;
@@ -1303,7 +1361,7 @@ dialog::backdrop { background: var(--scrim); }
     }
     const table = parseDelimited(text, delim);
     if (!table.length) return out;
-    const norm = (c) => c.toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-zà-ÿ€ ]/g, ' ').replace(/\s+/g, ' ').trim();
+    const norm = (c) => c.toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-zà-ÿ£€ ]/g, ' ').replace(/\s+/g, ' ').trim();
     const map = {};
     let scoreCols = [];
     table[0].forEach((cell, i) => {
@@ -1546,6 +1604,449 @@ dialog::backdrop { background: var(--scrim); }
       + (nextSkipped ? ` Next up was full, so ${nextSkipped} weren’t added to it.` : ''));
   }
 
+  // ---- Reminders sync (Mac app only) -------------------------------------------------------
+  /* sync-plan:start (pure, tested by test/reminders-sync.test.js) */
+  const SYNC_FIELDS = ['title', 'notes', 'due', 'done'];
+  const cleanText = (v, max) => String(v || '').replace(/\r\n?/g, '\n').trim().slice(0, max).trim();
+  const cleanTitle = (v) => cleanText(String(v || '').replace(/\s+/g, ' '), 200);
+  const taskSide = (i) => ({ title: cleanTitle(i.title), notes: cleanText(i.notes, 2000), due: i.dueDate || null, done: Boolean(i.done) });
+  const reminderSide = (r) => ({ title: cleanTitle(r.title), notes: cleanText(r.notes, 2000), due: r.due || null, done: Boolean(r.done) });
+
+  // Three-way merge. links: taskId -> { rid, made, base, gone }, where base is what the
+  // reminder held after the last sync and made says this app created the reminder.
+  function planSync({ items, reminders, links, ignored, inScope, importNew }) {
+    const plan = { create: [], update: [], remove: [], pull: [], bring: [], gone: [], adopted: 0, links: {}, ignored: [], active: 0 };
+    const tasks = new Map(items.map((i) => [i.id, i]));
+    const rems = new Map(reminders.map((r) => [r.id, reminderSide(r)]));
+    const skip = new Set(ignored.filter((id) => rems.has(id)));
+    const taken = new Set();
+
+    const merge = (item, rid, link) => {
+      const t = taskSide(item), r = rems.get(rid);
+      const push = {}, take = {};
+      for (const f of SYNC_FIELDS) {
+        if (t[f] === r[f]) continue;
+        if (t[f] === link.base[f] && !(f === 'title' && !r.title)) take[f] = r[f];
+        else push[f] = t[f];
+      }
+      const base = { ...r };
+      // Until a change has really been carried over, remember the old value so it is retried.
+      for (const f of [...Object.keys(push), ...Object.keys(take)]) base[f] = link.base[f];
+      plan.links[item.id] = { rid, made: link.made, base };
+      if (Object.keys(push).length) plan.update.push({ itemId: item.id, rid, fields: push });
+      if (Object.keys(take).length) plan.pull.push({ itemId: item.id, fields: take });
+    };
+
+    for (const [itemId, link] of Object.entries(links)) {
+      const item = tasks.get(itemId);
+      if (link.gone) { if (item) plan.links[itemId] = link; continue; }
+      const r = rems.get(link.rid);
+      if (item && item.done && !r) continue; // completed reminders get cleared out; nothing to keep
+      plan.active++;
+      if (r) taken.add(link.rid);
+      if (item && !r) { plan.gone.push(itemId); plan.links[itemId] = { ...link, gone: true }; continue; }
+      if (!item && !r) continue;
+      const finished = item && (item.done || (r.done && !link.base.done));
+      if (item && (finished || inScope(item))) { merge(item, link.rid, link); continue; }
+      // The task was deleted or stopped matching. Only ever remove reminders this app made.
+      if (link.made && !r.done) {
+        plan.remove.push({ itemId, rid: link.rid });
+        plan.links[itemId] = link; // dropped once the reminder is really gone
+      } else skip.add(link.rid);
+    }
+
+    const free = new Map();
+    for (const [rid, r] of rems) {
+      const k = r.title.toLowerCase();
+      if (!taken.has(rid) && !r.done && r.title && !free.has(k)) free.set(k, rid);
+    }
+    for (const item of items) {
+      if (plan.links[item.id] || links[item.id] || item.done || !inScope(item)) continue;
+      const t = taskSide(item);
+      if (!t.title) continue;
+      const rid = free.get(t.title.toLowerCase());
+      if (rid) {
+        // Same title already in the list: link the two instead of making a double.
+        free.delete(t.title.toLowerCase());
+        taken.add(rid); skip.delete(rid); plan.adopted++;
+        const r = rems.get(rid);
+        merge(item, rid, { made: false, base: { ...r, notes: t.notes ? r.notes : t.notes, due: t.due ? r.due : t.due } });
+      } else plan.create.push({ itemId: item.id, fields: t });
+    }
+    if (importNew) {
+      for (const [rid, r] of rems) if (!taken.has(rid) && !skip.has(rid) && !r.done && r.title) plan.bring.push({ rid, fields: r });
+    }
+    plan.ignored = [...skip];
+    return plan;
+  }
+  // A lot vanishing at once is more likely a hiccup than a decision, so ask first.
+  const looksWrong = (n, total) => n >= 3 && n > total / 2;
+  /* sync-plan:end */
+
+  // Runs in osascript (JavaScript for Automation). Plain ASCII, one JSON job in, JSON out.
+  /* sync-jxa:start */
+  const REMINDERS_SCRIPT = String.raw`
+function main(job) {
+  var app = Application('Reminders');
+  function day(d) { if (!d) return null; function p(n) { return (n < 10 ? '0' : '') + n; } return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
+  function toDate(s) { var a = s.split('-').map(Number); return new Date(a[0], a[1] - 1, a[2]); }
+  var ids = app.lists.id(), names = app.lists.name();
+  if (job.op === 'lists') return { lists: ids.map(function (id, i) { return { id: id, name: names[i] }; }) };
+  var listId = job.listId;
+  if (!listId && job.op === 'apply') {
+    var at = names.indexOf(job.newName);
+    if (at >= 0) listId = ids[at];
+    else { var made = app.List({ name: job.newName }); app.lists.push(made); listId = made.id(); }
+  }
+  if (job.listId && ids.indexOf(listId) < 0) return { missing: true };
+  var list = app.lists.byId(listId);
+  if (job.op === 'read') {
+    var q = list.reminders;
+    var rid = q.id(), title = q.name(), notes = q.body(), done = q.completed(), due = q.dueDate();
+    var n = rid.length;
+    if ([title, notes, done, due].some(function (x) { return x.length !== n; })) throw new Error('The list changed while it was being read');
+    return { reminders: rid.map(function (id, i) { return { id: id, title: title[i], notes: notes[i], done: done[i], due: day(due[i]) }; }) };
+  }
+  function setDue(r, id, v) {
+    if (v) { r.alldayDueDate = toDate(v); return; }
+    try { r.dueDate = null; } catch (e) { /* tried another way below */ }
+    if (r.dueDate() && /^[\w:\/.-]+$/.test(id)) {
+      var me = Application.currentApplication();
+      me.includeStandardAdditions = true;
+      me.runScript('tell application "Reminders" to set due date of (first reminder whose id is "' + id + '") to missing value', { in: 'AppleScript' });
+    }
+  }
+  return { listId: listId, results: job.ops.map(function (op) {
+    try {
+      var r, f = op.fields;
+      if (op.kind === 'remove') { app.delete(list.reminders.byId(op.rid)); return { ok: true }; }
+      if (op.kind === 'create') {
+        r = app.Reminder({ name: f.title, body: f.notes });
+        list.reminders.push(r);
+        r = list.reminders.byId(r.id());
+        if (f.due) { try { setDue(r, r.id(), f.due); } catch (e) { /* the read-back shows it and the next sync retries */ } }
+      } else {
+        r = list.reminders.byId(op.rid);
+        if ('title' in f) r.name = f.title;
+        if ('notes' in f) r.body = f.notes;
+        if ('due' in f) setDue(r, op.rid, f.due);
+        if ('done' in f) r.completed = f.done;
+      }
+      return { ok: true, now: { id: r.id(), title: r.name(), notes: r.body(), done: r.completed(), due: day(r.dueDate()) } };
+    } catch (e) { return { ok: false, error: String(e) }; }
+  }) };
+}
+`;
+  const ascii = (v) => JSON.stringify(v).replace(/[\u007f-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+  const reminderJob = (job) => REMINDERS_SCRIPT
+    + `JSON.stringify(main(${ascii(job)})).replace(/[\\u007f-\\uffff]/g, function (c) { return '\\\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4); });\n`;
+  /* sync-jxa:end */
+
+  const mac = (() => {
+    const DIR = '~/Library/Application Support/Impact Matrix';
+    const FILE = DIR + '/reminders-sync.json';
+    const NEW_LIST = 'Impact Matrix';
+    const fresh = () => ({ v: 1, listId: null, listName: NEW_LIST, scope: 'mine', me: null, mission: null, importNew: true, auto: true, confirmed: false, links: {}, ignored: [], lastAt: null });
+    let desk = null, cfg = null, busy = false, lastSig = null, lastRun = 0, timer = null, status = { text: 'Not connected yet.', bad: false };
+
+    const isApp = () => Boolean(desk && desk.fs);
+    const ready = () => loaded.size === 3;
+    const granted = async () => (await desk.permissions.state('full-access')) === 'granted';
+    const inScope = (item) => (cfg.scope === 'all' ? true : cfg.scope === 'nextup' ? nextUpItems().some((n) => n.id === item.id) : ownerIds(item).includes(cfg.me));
+    const signature = () => JSON.stringify(state.items.map((i) => [i.id, taskSide(i), inScope(i)]));
+
+    function say(text, bad = false) {
+      status = { text, bad };
+      $('#sync-status').textContent = text;
+      $('#sync-status').classList.toggle('bad', bad);
+      if (isApp()) $('#mac-btn').textContent = bad ? 'Reminders: check' : 'Reminders';
+    }
+    function explain(err) {
+      const m = String((err && err.message) || err);
+      if (/-1743|not authori[sz]ed|not allowed/i.test(m)) return 'macOS is blocking access to Reminders. Open System Settings › Privacy & Security › Automation, turn on Reminders under Claude (or Impact Matrix), then try again.';
+      if (/^EPERM/.test(m)) return 'This app doesn’t have full access, so it can’t reach Reminders. Use Connect Reminders to turn it on.';
+      if (/^ENOSYS/.test(m)) return 'Running commands is turned off for desktop apps on this Mac, so Reminders can’t be reached.';
+      if (/^TIMEOUT/.test(m)) return 'Reminders took too long to answer. Check it for a question from macOS, then try again.';
+      return 'Reminders sync didn’t work: ' + m.replace(/^Error:\s*/, '').slice(0, 200);
+    }
+
+    async function runJob(job) {
+      const out = await desk.childProcess.exec('/usr/bin/osascript -l JavaScript -', { input: reminderJob(job), timeout: 180000 });
+      if (out.signal || out.code === null) throw new Error('TIMEOUT');
+      if (out.code !== 0) throw new Error(out.stderr.trim() || 'osascript stopped with code ' + out.code);
+      if (out.truncated) throw new Error('That list is too long to read in one go. Clear out completed reminders, or use a separate list.');
+      return JSON.parse(out.stdout);
+    }
+    async function loadConfig() {
+      let raw = null;
+      try { raw = await desk.fs.readFile(FILE, 'utf8'); } catch (err) { if (!/^ENOENT/.test(String(err && err.message))) throw err; }
+      cfg = fresh();
+      // An unreadable file only costs the settings: matching titles are linked again, not doubled.
+      if (raw) { try { cfg = { ...cfg, ...JSON.parse(raw) }; } catch { /* start fresh */ } }
+    }
+    async function saveConfig() {
+      await desk.fs.mkdir(DIR, { recursive: true });
+      await desk.fs.writeFile(FILE + '.tmp', JSON.stringify(cfg), 'utf8');
+      await desk.fs.rename(FILE + '.tmp', FILE);
+      prefs.set('remindersOn', cfg.confirmed);
+    }
+
+    const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+    function describe(plan) {
+      const parts = [];
+      if (plan.create.length) parts.push(`add ${plural(plan.create.length, 'reminder', 'reminders')}`);
+      if (plan.adopted) parts.push(`link ${plural(plan.adopted, 'reminder', 'reminders')} with the same title as a task`);
+      if (plan.bring.length) parts.push(`turn ${plural(plan.bring.length, 'reminder', 'reminders')} into tasks in ${missionName(cfg.mission)}`);
+      if (plan.remove.length) parts.push(`remove ${plural(plan.remove.length, 'reminder', 'reminders')} this app made`);
+      return parts.length ? `This will ${parts.join(', ')}.` : 'Nothing to add right now. New changes will sync from here on.';
+    }
+
+    async function applyPlan(plan) {
+      cfg.links = plan.links;
+      cfg.ignored = plan.ignored;
+      let failed = 0;
+      const ops = [
+        ...plan.create.map((o) => ({ kind: 'create', ...o })),
+        ...plan.update.map((o) => ({ kind: 'update', ...o })),
+        ...plan.remove.map((o) => ({ kind: 'remove', ...o })),
+      ];
+      // Small batches, saved as they land, so an interruption loses little.
+      for (let i = 0; i < ops.length || (i === 0 && !cfg.listId); i += 20) {
+        const batch = ops.slice(i, i + 20);
+        const out = await runJob({ op: 'apply', listId: cfg.listId, newName: cfg.listName, ops: batch.map(({ kind, rid, fields }) => ({ kind, rid, fields })) });
+        if (out.missing) throw new Error('The list “' + cfg.listName + '” is no longer in Reminders. Choose another list.');
+        cfg.listId = out.listId;
+        out.results.forEach((res, n) => {
+          const op = batch[n];
+          if (!res.ok) { failed++; return; }
+          if (op.kind === 'remove') { delete cfg.links[op.itemId]; return; }
+          const got = reminderSide(res.now);
+          if (op.kind === 'create') cfg.links[op.itemId] = { rid: res.now.id, made: true, base: got };
+          else for (const f of Object.keys(op.fields)) cfg.links[op.itemId].base[f] = got[f];
+        });
+        await saveConfig();
+      }
+      for (const { itemId, fields } of plan.pull) {
+        const item = state.items.find((i) => i.id === itemId);
+        if (!item) continue;
+        const patch = {};
+        if ('title' in fields) patch.title = fields.title;
+        if ('notes' in fields) patch.notes = fields.notes;
+        if ('due' in fields) patch.dueDate = fields.due;
+        if ('done' in fields) Object.assign(patch, fields.done ? { done: true, doneAt: now(), nextUpAt: null } : { done: false, doneAt: null });
+        if (await patchItem(item, patch)) Object.assign(cfg.links[itemId].base, fields); else failed++;
+      }
+      for (const { rid, fields } of plan.bring) {
+        const ref = store.db.collection('items').doc();
+        const t = now();
+        const body = { listId: cfg.mission, title: fields.title, notes: fields.notes, costAmount: null, dueDate: fields.due, done: false, doneAt: null, createdBy: cfg.me, owners: cfg.scope === 'mine' ? [cfg.me] : [], nextUpAt: null, createdAt: t, updatedAt: t, scores: {} };
+        if (await write('items/' + ref.id, () => ref.set(body))) cfg.links[ref.id] = { rid, made: false, base: fields };
+        else failed++;
+      }
+      return failed;
+    }
+
+    async function sync(manual) {
+      if (busy || !isApp() || !ready() || !cfg) return;
+      if (store.readOnly) { say('You can view but not change these missions, so they can’t sync.', true); return; }
+      if (!manual && (!cfg.confirmed || !cfg.auto)) return;
+      busy = true;
+      $('#sync-go').disabled = true;
+      try {
+        if (!(await granted())) { if (manual) await showDialog(); return; }
+        if (cfg.importNew && !state.lists.some((l) => l.id === cfg.mission)) {
+          say('Choose which mission new reminders go into, then sync again.', true);
+          return;
+        }
+        say('Syncing with Reminders…');
+        lastRun = Date.now();
+        let reminders = [];
+        if (cfg.listId) {
+          const out = await runJob({ op: 'read', listId: cfg.listId });
+          if (out.missing) { say(`The list “${cfg.listName}” is no longer in Reminders. Choose another list and sync again.`, true); return; }
+          reminders = out.reminders;
+        }
+        const sig = signature();
+        const make = () => planSync({ items: state.items, reminders, links: cfg.links, ignored: cfg.ignored, inScope, importNew: cfg.importNew });
+        let plan = make();
+        if (looksWrong(plan.gone.length, plan.active)) {
+          if (!manual) { say(`Paused: ${plan.gone.length} synced reminders have disappeared from “${cfg.listName}”. Press Sync now to choose what to do.`, true); return; }
+          const r = await ask({ title: 'Reminders have disappeared', text: `${plan.gone.length} synced reminders are no longer in “${cfg.listName}”. The tasks are safe. Put the reminders back, or leave them off?`,
+            actions: [{ value: 'back', label: 'Put them back', kind: 'primary' }, { value: 'off', label: 'Leave them off' }, { value: 'cancel', label: 'Cancel' }] });
+          if (r.action === 'back') { for (const id of plan.gone) delete cfg.links[id]; plan = make(); }
+          else if (r.action !== 'off') { say('Nothing was changed.'); return; }
+        }
+        const risky = looksWrong(plan.remove.length, plan.active);
+        if (risky && !manual) { say(`Paused: this sync would remove ${plan.remove.length} reminders. Press Sync now to check it.`, true); return; }
+        if (!cfg.confirmed || risky) {
+          const r = await ask({ title: `Sync with “${cfg.listName}”?`, text: describe(plan), actions: [{ value: 'ok', label: 'Sync', kind: 'primary' }, { value: 'cancel', label: 'Cancel' }] });
+          if (r.action !== 'ok') { say('Nothing was changed.'); return; }
+          cfg.confirmed = true;
+        }
+        const failed = await applyPlan(plan);
+        cfg.lastAt = now();
+        await saveConfig();
+        lastSig = failed ? null : sig;
+        const n = Object.values(cfg.links).filter((l) => !l.gone).length;
+        const at = new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+        if (failed) say(`Synced at ${at}, but ${plural(failed, 'change', 'changes')} didn’t save. Sync again to retry.`, true);
+        else say(`Synced at ${at}. ${plural(n, 'task is', 'tasks are')} linked to “${cfg.listName}”.`);
+      } catch (err) {
+        say(explain(err), true);
+      } finally {
+        busy = false;
+        $('#sync-go').disabled = false;
+        if ($('#sync-dialog').open) fillSettings();
+      }
+    }
+
+    // ---- settings window
+    let macLists = [];
+    function fillSettings() {
+      if (!cfg) return;
+      const opts = macLists.map((l) => h('option', { value: l.id }, l.name));
+      if (!macLists.some((l) => l.name === NEW_LIST)) opts.unshift(h('option', { value: '__new' }, `New list: ${NEW_LIST}`));
+      if (cfg.listId && !macLists.some((l) => l.id === cfg.listId)) opts.unshift(h('option', { value: cfg.listId }, cfg.listName));
+      $('#sync-list').replaceChildren(...opts);
+      const same = macLists.find((l) => l.name === NEW_LIST);
+      $('#sync-list').value = cfg.listId || (same ? same.id : '__new');
+      $('#sync-scope').value = cfg.scope;
+      $('#sync-import').checked = cfg.importNew;
+      $('#sync-auto').checked = cfg.auto;
+      $('#sync-mission').replaceChildren(...state.lists.map((l) => h('option', { value: l.id }, l.name)));
+      if (!state.lists.some((l) => l.id === cfg.mission)) cfg.mission = (currentList() || {}).id || null;
+      $('#sync-mission').value = cfg.mission || '';
+      $('#sync-mission-field').hidden = !cfg.importNew;
+      const gone = Object.values(cfg.links).filter((l) => l.gone).length;
+      $('#sync-restore').hidden = !gone;
+      $('#sync-restore').textContent = `Put back ${plural(gone, 'reminder', 'reminders')} you deleted`;
+    }
+    function readSettings() {
+      const sel = $('#sync-list');
+      const listId = sel.value === '__new' ? null : sel.value;
+      if (listId !== cfg.listId) {
+        // A different list starts clean. Reminders already in the old list stay there.
+        Object.assign(cfg, { listId, listName: listId ? sel.selectedOptions[0].textContent : NEW_LIST, links: {}, ignored: [], confirmed: false });
+      }
+      const next = { scope: $('#sync-scope').value, importNew: $('#sync-import').checked, mission: $('#sync-mission').value || null };
+      if (next.scope !== cfg.scope || (next.importNew && !cfg.importNew)) cfg.confirmed = false;
+      Object.assign(cfg, next, { auto: $('#sync-auto').checked });
+      if (!cfg.me || !state.members.some((m) => m.id === cfg.me)) cfg.me = ui.me;
+    }
+    async function connect() {
+      $('#sync-connect-go').disabled = true;
+      try {
+        const st = (await desk.permissions.request(['full-access']))['full-access'];
+        if (st === 'denied') { await desk.permissions.manage(); }
+        if (!(await granted())) {
+          say(st === 'unavailable' ? 'Claude won’t give this app full access here. That happens when someone outside your Claude account has edited it, or when desktop access is turned off.' : 'Full access is off, so Reminders can’t sync.', true);
+          return;
+        }
+        await showDialog();
+        onData();
+      } catch (err) { say(explain(err), true); } finally { $('#sync-connect-go').disabled = false; }
+    }
+    async function showDialog() {
+      const dlg = $('#sync-dialog');
+      if (!dlg.open) dlg.showModal();
+      const ok = await granted();
+      $('#sync-connect').hidden = ok;
+      $('#sync-settings').hidden = true;
+      if (!ok) { say(prefs.get('remindersOn', false) ? 'Paused. Claude asks for access again after each new version of this app.' : 'Not connected yet.'); return; }
+      if (busy) { $('#sync-settings').hidden = false; fillSettings(); return; }
+      const before = cfg && cfg.lastAt ? status : { text: 'Choose a list, then press Sync now.', bad: false };
+      say('Reading your lists from Reminders…');
+      try {
+        if (!cfg) await loadConfig();
+        if (!cfg.me) cfg.me = ui.me;
+        macLists = (await runJob({ op: 'lists' })).lists;
+        fillSettings();
+        $('#sync-settings').hidden = false;
+        say(before.text, before.bad);
+      } catch (err) {
+        $('#sync-connect').hidden = false; // Connect doubles as Try again
+        say(explain(err), true);
+      }
+    }
+
+    function menus() {
+      desk.Menu.setApplicationMenu([
+        { label: 'Task', submenu: [
+          { label: 'New Task', accelerator: 'CmdOrCtrl+N', click: () => $('#add-item-title').focus() },
+          { label: 'Import Tasks…', accelerator: 'CmdOrCtrl+Shift+I', click: () => { if (!$('#import-dialog').open && currentList() && !store.readOnly) openImport(); } },
+          { type: 'separator' },
+          { label: 'Sync with Reminders', accelerator: 'CmdOrCtrl+Shift+S', click: () => (cfg && cfg.confirmed ? sync(true) : showDialog()) },
+        ] },
+        { role: 'editMenu' },
+        { label: 'View', submenu: ['matrix', 'ranked'].map((v, i) => ({ label: v === 'matrix' ? 'Matrix' : 'Ranked', accelerator: 'CmdOrCtrl+' + (i + 1), click: () => { ui.view = v; prefs.set('view', v); if (ready()) render(); } })) },
+        { role: 'windowMenu' },
+      ]).catch(() => {});
+    }
+    function drawIcon() {
+      const c = document.createElement('canvas');
+      c.width = c.height = 256;
+      const g = c.getContext('2d');
+      const box = (x, y, w, r, fill) => { g.fillStyle = fill; g.beginPath(); g.roundRect(x, y, w, w, r); g.fill(); };
+      const dot = (x, y, r, fill) => { g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+      box(24, 24, 208, 46, '#f2eee7');
+      box(54, 54, 70, 10, '#46503f');
+      box(132, 54, 70, 10, '#d5cab8');
+      box(54, 132, 70, 10, '#d5cab8');
+      box(132, 132, 70, 10, '#e3dacb');
+      dot(89, 89, 17, '#f2eee7');
+      dot(167, 89, 12, '#a5694c');
+      dot(89, 167, 8, '#776f65');
+      return c.toDataURL('image/png');
+    }
+
+    async function init(d) {
+      desk = d;
+      const btn = $('#mac-btn');
+      if (!isApp()) {
+        if (!desk || !desk.install) return;
+        const offer = (st) => {
+          if (st === 'opened' || st === 'cancelled') return;
+          const open = st === 'installed' && desk.install.open;
+          btn.hidden = !(open || st === 'available');
+          btn.textContent = open ? 'Open app' : 'Install app';
+          btn.onclick = () => desk.install[open ? 'open' : 'request']().then(offer, () => toast('That didn’t work. Use “Install as app” in the page’s menu in the Claude desktop app.'));
+        };
+        offer(await desk.install.state());
+        return;
+      }
+      desk.app.dock.setIcon(drawIcon()).catch(() => {});
+      desk.window.setOptions({ width: 1180, height: 840, minWidth: 380, minHeight: 520 }).catch(() => {});
+      if ((await desk.os.platform()) !== 'darwin') return;
+      menus();
+      btn.hidden = false;
+      btn.textContent = 'Reminders';
+      btn.onclick = () => showDialog().catch((err) => say(explain(err), true));
+      $('#sync-connect-go').addEventListener('click', connect);
+      const changed = async () => { if (busy) return fillSettings(); readSettings(); fillSettings(); try { await saveConfig(); } catch (err) { say(explain(err), true); } };
+      for (const id of ['#sync-list', '#sync-scope', '#sync-import', '#sync-mission', '#sync-auto']) $(id).addEventListener('change', changed);
+      $('#sync-go').addEventListener('click', () => { if (!busy) { readSettings(); sync(true); } });
+      $('#sync-restore').addEventListener('click', () => {
+        if (busy) return;
+        for (const [id, l] of Object.entries(cfg.links)) if (l.gone) delete cfg.links[id];
+        sync(true);
+      });
+      if (await granted()) {
+        await loadConfig();
+        onData();
+      } else if (prefs.get('remindersOn', false)) btn.textContent = 'Resume Reminders';
+      window.addEventListener('focus', () => { if (Date.now() - lastRun > 60000) sync(false); });
+      setInterval(() => sync(false), 5 * 60000);
+    }
+    // Called on every data change: sync shortly after something that matters here changed.
+    function onData() {
+      if (!isApp() || !cfg || !cfg.confirmed || !cfg.auto || !ready()) return;
+      if (signature() === lastSig) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => (busy ? onData() : sync(false)), 3000);
+    }
+    return { init, onData };
+  })();
+
   // ---- wiring ----------------------------------------------------------------------------
   function bind() {
     document.querySelectorAll('.open-import').forEach((b) => b.addEventListener('click', openImport));
@@ -1641,6 +2142,7 @@ dialog::backdrop { background: var(--scrim); }
   async function start() {
     bind();
     const claude = window.claude;
+    if (claude && claude.use) claude.use('desktop').then((d) => mac.init(d)).catch(() => {});
     const [db, user] = claude && claude.use ? await Promise.all([claude.use('db'), claude.use('user')]) : [null, null];
     if (!db) { showScreen('nodb'); return; }
     store.db = db;
@@ -1656,3 +2158,13 @@ dialog::backdrop { background: var(--scrim); }
   start().catch(() => showScreen('nodb'));
 })();
 </script>
+<script type="module">
+// A new version reloads the page: put back what was being typed.
+const ids = ['add-item-title', 'first-list-name', 'member-name'];
+const hot = window.claude?.hot;
+const byId = (id) => document.getElementById(id);
+addEventListener('input', (e) => { if (ids.includes(e.target.id)) hot?.snapshot(() => Object.fromEntries(ids.map((id) => [id, byId(id).value]))); });
+hot?.ready?.((d) => { for (const id of ids) if (d?.[id] && !byId(id).value) byId(id).value = d[id]; });
+</script>
+</body>
+</html>
